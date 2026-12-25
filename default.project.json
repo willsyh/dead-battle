@@ -1,0 +1,35 @@
+{
+  "name": "dead-battle",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "DeadBattle": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "SwordServer": {
+        "$path": "src/server/SwordServer.server.luau"
+      },
+      "UltimateServer": {
+        "$path": "src/server/UltimateServer.server.luau"
+      },
+      "Combat": {
+        "$path": "src/server/Combat.luau"
+      },
+      "ZombieServer": {
+        "$path": "src/server/ZombieServer.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "SwordClient": {
+          "$path": "src/client/SwordClient.client.luau"
+        },
+        "UltimateClient": {
+          "$path": "src/client/UltimateClient.client.luau"
+        }
+      }
+    }
+  }
+}

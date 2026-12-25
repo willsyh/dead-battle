@@ -1,0 +1,9 @@
+# Cadangan otomatis Blender
+*.blend[0-9]*
+
+# File kunci Roblox Studio
+*.rbxl.lock
+*.rbxlx.lock
+
+# Runtime hook & telemetri agent (Claude/Copilot)
+.github/modernize/
