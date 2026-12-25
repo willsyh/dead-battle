@@ -125,10 +125,20 @@ local function keepInArena(arena: Arena, fighters: { Fighter })
 	end
 end
 
+-- Lantai arena di satu titik. Map berbukit memakai tinggi terrain-nya, yang lain setinggi center.
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Include
+groundParams.FilterDescendantsInstances = { workspace.Terrain }
+groundParams.IgnoreWater = true
+local function onGround(at: Vector3): Vector3
+	local hit = workspace:Raycast(at + Vector3.new(0, 60, 0), Vector3.new(0, -120, 0), groundParams)
+	return if hit then hit.Position else at
+end
+
 local function enterArena(arena: Arena, fighters: { Fighter })
 	for i, fighter in fighters do
 		local angle = i / #fighters * math.pi * 2
-		local at = arena.center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * arena.spawnRadius
+		local at = onGround(arena.center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * arena.spawnRadius)
 		fighter.home = at
 		-- Isi arena dikirim dulu ke client supaya pemain tidak mendarat di tempat kosong.
 		task.spawn(function()

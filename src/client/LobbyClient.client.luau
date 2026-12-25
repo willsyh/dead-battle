@@ -106,8 +106,10 @@ type State = { state: string, time: number, count: number, winner: string }
 
 local matches = folder:WaitForChild("Matches")
 local names: { [string]: string } = {}
+local runes: { [string]: Color3 } = {} -- warna rune saat lingkarannya kosong
 for _, map in Match.MAPS do
 	names[map.id] = map.name
+	runes[map.id] = map.glow or EMBER
 end
 
 local function rootPosition(): Vector3?
@@ -190,7 +192,7 @@ local function refresh(id: string)
 	local lit = now.count > 0 and (now.state == "Waiting" or now.state == "Countdown")
 	for _, rune in CollectionService:GetTagged("ReadyRune") do
 		if rune:GetAttribute("Map") == id then
-			(rune :: BasePart).Color = if lit then READY else EMBER
+			(rune :: BasePart).Color = if lit then READY else runes[id] or EMBER
 		end
 	end
 	refreshRibbon()
@@ -237,7 +239,7 @@ for _, tag in { "MatchStatus", "ReadyRune" } do
 			(item :: TextLabel).Text = describe(now)
 		elseif now then
 			local lit = now.count > 0 and (now.state == "Waiting" or now.state == "Countdown")
-			;(item :: BasePart).Color = if lit then READY else EMBER
+			;(item :: BasePart).Color = if lit then READY else runes[id] or EMBER
 		end
 	end)
 end
