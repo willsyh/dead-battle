@@ -1,110 +1,101 @@
 --!strict
--- Finisher Double Dagger: bom asap, gelap, lima bayangan bermata hijau mengeroyok dari segala arah,
--- lalu penyerang yang asli muncul di belakang musuh.
+-- Finisher Double Dagger: belati dilempar ke langit dan ditangkap, penyerang menerjang dari jauh,
+-- rentetan sabetan goresan kuas, satu garis pemutus, lalu belati diputar sambil membelakangi musuh.
 
 local Debris = game:GetService("Debris")
-local Lighting = game:GetService("Lighting")
-local TweenService = game:GetService("TweenService")
 
 local CameraFX = require(script.Parent.CameraFX)
 local Config = require(script.Parent.SwordConfig)
-local Ghost = require(script.Parent.Ghost)
+local Strokes = require(script.Parent.Strokes)
 local SwordFX = require(script.Parent.SwordFX)
 
 local ShadowScene = {}
 
-local COUNT = 5
-local FAR = 9
-local NEAR = 5.5
-local DASH = 0.11 -- setengah waktu melintas
-local HIDDEN = CFrame.new(0, 400, 0)
-local INK = Color3.fromRGB(10, 16, 15)
+local SKY = 70 -- tinggi adegan belati di langit
+local FAR = 34
+local RADIUS = 7.5
+local CHEST = Vector3.new(0, 0.6, 0)
 
-type Shadow = Ghost.Ghost & { watch: (boolean) -> () }
+type Hero = { set: (CFrame) -> (), show: (boolean) -> (), destroy: () -> (), part: BasePart }
 
-local function shadowOf(character: Model, color: Color3): Shadow?
-	local ghost = Ghost.create(character, "Bayangan", function(part)
-		if part.Material ~= Enum.Material.Neon then
-			part.Color = INK
-			part.Material = Enum.Material.SmoothPlastic
-		end
-	end)
-	if not ghost then
-		return nil
+-- Belati kanan milik pemeran: bisa disembunyikan, dan salinannya terbang bebas.
+local function heroOf(tool: Instance?): (Hero?, BasePart?, (boolean) -> ())
+	local handle = tool and tool:FindFirstChild("Handle") :: BasePart?
+	if not tool or not handle then
+		return nil, nil, function() end
 	end
-	local eyes = {}
-	for _ = 1, 2 do
-		local eye = SwordFX.neon(Vector3.new(0.32, 0.15, 0.08), HIDDEN, color)
-		eye.Transparency = 1
-		table.insert(eyes, eye)
-	end
-	local shadow = ghost :: any
-	shadow.watch = function(open: boolean)
-		for i, eye in eyes do
-			eye.Transparency = if open then 0 else 1
-			eye.CFrame = ghost.head.CFrame * CFrame.new(if i == 1 then -0.24 else 0.24, 0.12, -ghost.head.Size.Z / 2 - 0.03) * CFrame.Angles(0, 0, math.rad(if i == 1 then -14 else 14))
+	local held: { BasePart } = {}
+	local copies: { { part: BasePart, offset: CFrame } } = {}
+	for _, weld in tool:GetDescendants() do
+		if weld:IsA("WeldConstraint") and weld.Part0 == handle and weld.Part1 then
+			local part = weld.Part1
+			table.insert(held, part)
+			local copy = part:Clone()
+			copy:ClearAllChildren()
+			copy.Anchored = true
+			copy.Transparency = 1
+			copy.Parent = workspace
+			table.insert(copies, { part = copy, offset = handle.CFrame:ToObjectSpace(part.CFrame) })
 		end
 	end
-	shadow.destroy = function()
-		ghost.model:Destroy()
-		for _, eye in eyes do
-			eye:Destroy()
+	if #copies == 0 then
+		return nil, handle, function() end
+	end
+	return {
+		part = copies[1].part,
+		set = function(cframe: CFrame)
+			for _, copy in copies do
+				copy.part.CFrame = cframe * copy.offset
+			end
+		end,
+		show = function(visible: boolean)
+			for _, copy in copies do
+				copy.part.Transparency = if visible then 0 else 1
+			end
+		end,
+		destroy = function()
+			for _, copy in copies do
+				copy.part:Destroy()
+			end
+		end,
+	}, handle, function(visible: boolean)
+		for _, part in held do
+			part.Transparency = if visible then 0 else 1
 		end
 	end
-	return shadow
 end
 
-local function smoke(position: Vector3, count: number, size: number, life: number?)
+local function dust(position: Vector3, count: number, size: number)
 	local anchor = Instance.new("Attachment")
 	anchor.WorldPosition = position
 	anchor.Parent = workspace.Terrain
 	local puff = Instance.new("ParticleEmitter")
 	puff.Enabled = false
 	puff.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	puff.Color = ColorSequence.new(Color3.fromRGB(34, 62, 52), Color3.fromRGB(8, 12, 12))
-	puff.Size = NumberSequence.new(size * 0.5, size * 1.5)
-	puff.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 1) })
-	puff.Lifetime = if life then NumberRange.new(life * 0.6, life) else NumberRange.new(0.5, 1.1)
-	puff.Speed = NumberRange.new(3, 11)
-	puff.SpreadAngle = Vector2.new(180, 180)
+	puff.Color = ColorSequence.new(Color3.fromRGB(150, 170, 214), Color3.fromRGB(70, 92, 160))
+	puff.Size = NumberSequence.new(size * 0.4, size * 1.7)
+	puff.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) })
+	puff.Lifetime = NumberRange.new(0.6, 1.3)
+	puff.Speed = NumberRange.new(6, 18)
+	puff.SpreadAngle = Vector2.new(85, 180)
 	puff.Rotation = NumberRange.new(0, 360)
-	puff.RotSpeed = NumberRange.new(-60, 60)
 	puff.Drag = 3
 	puff.Parent = anchor
 	puff:Emit(count)
-	Debris:AddItem(anchor, 1.3)
+	Debris:AddItem(anchor, 1.5)
 end
 
 function ShadowScene.direct(ctx: any): any
 	local at, ult, root, poses = ctx.at, ctx.ult, ctx.root, ctx.poses
-	local home, theme = ctx.frame, ctx.theme
-	local start = ult.startDistance
+	local home, stage = ctx.frame, ctx.stage
 	local lift = home:ToObjectSpace(ctx.base).Y
 	local low = home:ToObjectSpace(ctx.ground).Y
-	local CHEST = Vector3.new(0, 0.6, 0)
-	local random = Random.new(5)
+	local start = ult.startDistance
+	local chest = home * CHEST
+	local hero, handle, hold = heroOf(ctx.character:FindFirstChild("Double Dagger"))
+	local grip = if stage then handle and ctx.character:FindFirstChild("RightGrip", true) :: Weld? else nil
+	local gripRest = grip and grip.C0
 
-	local shadows: { Shadow } = {}
-	for _ = 1, COUNT do
-		local shadow = shadowOf(ctx.character, theme.main)
-		if shadow then
-			shadow.root.CFrame = home * HIDDEN
-			shadow.poses:Play(ult.waitClip)
-			table.insert(shadows, shadow)
-		end
-	end
-	local open: { [number]: boolean } = {}
-
-	local dark: ColorCorrectionEffect? = nil
-	local function darken(seconds: number, goal: { [string]: any })
-		if dark then
-			TweenService:Create(dark, TweenInfo.new(seconds), goal):Play()
-		end
-	end
-	if ctx.involved then
-		dark = Instance.new("ColorCorrectionEffect");
-		(dark :: any).Parent = Lighting
-	end
 	local function shake(amount: number)
 		if ctx.involved then
 			CameraFX.shake(amount)
@@ -118,187 +109,251 @@ function ShadowScene.direct(ctx: any): any
 			end
 		end
 	end
-	local function cut(center: CFrame, length: number, width: number, seconds: number)
-		local line = SwordFX.neon(Vector3.new(0.08, width, length), center, theme.hot)
-		SwordFX.fade(line, seconds, { Size = Vector3.new(0.01, 0.02, length * 1.7), Color = theme.main, Transparency = 0.3 })
-	end
-
-	-- Lintasan bayangan: menunggu di lingkaran luar, menembus musuh, lalu berbalik di sisi seberang.
-	local leapAt = ult.hits[COUNT + 1] - 0.22
-	local function around(i: number, radius: number): Vector3
-		local angle = math.rad(30 + 144 * i)
-		return Vector3.new(math.sin(angle) * radius, 0, math.cos(angle) * radius)
-	end
-	local function shadowAt(i: number, t: number): CFrame
-		local hit = ult.hits[i]
-		local from, to = around(i, FAR), -around(i, NEAR)
-		local up = Vector3.new(0, lift, 0)
-		if t < hit + DASH then
-			local a = math.clamp((t - hit + DASH) / (DASH * 2), 0, 1)
-			local place = from:Lerp(to, a)
-			return CFrame.lookAt(place, place - from) + up
-		elseif t < leapAt then
-			return CFrame.lookAt(to, Vector3.zero) + up
+	local function wipe(cut: number)
+		if stage then
+			at(cut - Strokes.WIPE / 2, function()
+				Strokes.wipe()
+				SwordFX.play("ShadowDash", root)
+			end)
 		end
-		local a = math.clamp((t - leapAt) / 0.22, 0, 1)
-		local place = to:Lerp(to.Unit * 2, a)
-		return CFrame.lookAt(place, Vector3.zero) + up + Vector3.new(0, math.sin(a * math.pi) * 3.4, 0)
 	end
 
-	-- 1. Bom asap.
-	at(0.02, function()
-		SwordFX.play("DaggerParry", root)
-	end)
-	at(ult.vanishAt - 0.03, function()
-		local spot = (home * CFrame.new(0, lift, start)).Position
-		SwordFX.play("Smoke", ctx.body)
-		smoke(spot, 34, 5)
-		smoke(spot + Vector3.new(0, 1.8, 0), 20, 4)
-		SwordFX.burst(spot, theme.main, 24, 22, 0.25)
-		shake(0.3)
-	end)
-	at(ult.vanishAt + 0.08, function()
-		darken(0.35, { TintColor = Color3.fromRGB(132, 172, 158), Brightness = -0.02, Contrast = 0.08 })
-		SwordFX.play("ShadowHum", ctx.body)
+	-- 1. Belati dilempar ke langit.
+	at(0.05, function()
 		ctx.targetPoses:Play(ult.waryClip)
 	end)
+	at(ult.tossAt, function()
+		hold(false)
+		if hero then
+			hero.show(true)
+		end
+		SwordFX.play("DaggerSpin", root)
+	end)
+	wipe(ult.skyAt)
+	at(ult.skyAt + 0.1, function()
+		SwordFX.play("DaggerSpin", hero and hero.part)
+	end)
+	at(ult.skyAt + 0.75, function()
+		SwordFX.play("ShadowReveal", hero and hero.part)
+	end)
 
-	-- 2. Mata menyala satu per satu di kegelapan.
-	for i, shadow in shadows do
-		at(ult.eyesAt + (i - 1) * 0.11, function()
-			open[i] = true
-			shadow.show(0.55)
-			smoke(shadow.root.Position, 5, 3)
-			SwordFX.play("EyeOpen", shadow.root)
-		end)
-		-- 3. Serbuan bergantian.
-		at(ult.hits[i] - DASH, function()
-			shadow.show(0)
-			shadow.poses:Play(ult.shadowClips[i % 2 + 1])
-			SwordFX.play("ShadowDash", ctx.body)
-		end)
-		at(ult.hits[i], function()
-			local direction = around(i, 1)
-			cut(home * CFrame.lookAt(CHEST, CHEST + direction) * CFrame.Angles(0, 0, 0) * CFrame.Angles(math.rad(if i % 2 == 0 then 28 else -28), 0, 0), 8, 0.4, 0.3)
-			SwordFX.hit(ctx.target, home * CHEST, false, theme)
+	-- 2. Ditangkap.
+	at(ult.catchAt, function()
+		hold(true)
+		if hero then
+			hero.show(false)
+		end
+		poses:Play(ult.catchClip)
+		SwordFX.play("DaggerParry", root)
+		if handle then
+			local spot = handle.Position
+			SwordFX.burst(spot, Strokes.WHITE, 26, 24, 0.22)
+			for i, tilt in { 0.5, -0.8, 1.7 } do
+				Strokes.draw({ kind = "Ring", at = CFrame.new(spot) * CFrame.Angles(tilt, i, 0), scale = 0.4 + i * 0.16, life = 0.55, color = Strokes.WHITE, sweep = 120 })
+			end
+			Strokes.draw({ kind = "Star", at = CFrame.new(spot) * CFrame.Angles(0, 0.3, 0), scale = 0.4, life = 0.25, color = Strokes.BLUES[3], core = Strokes.WHITE })
+		end
+		shake(0.35)
+	end)
+
+	-- 3. Jauh di seberang: debu, lalu menerjang.
+	wipe(ult.farAt)
+	at(ult.farAt, function()
+		poses:Play(ult.waitClip)
+		if stage then
+			dust((home * CFrame.new(0, low + 0.6, FAR)).Position, 26, 6)
+		end
+	end)
+	at(ult.rushAt, function()
+		poses:Play(ult.shadowClips[1])
+		trails(true)
+		SwordFX.play("HammerLaunch", root)
+		dust(root.Position + Vector3.new(0, low, 0), 16, 4)
+		for i = -1, 1, 2 do
+			Strokes.draw({
+				kind = "LineA", at = home * CFrame.new(i * 2.6, 0.3, 15) * CFrame.Angles(0, math.pi / 2, 0), scale = 2.6, width = 0.4,
+				life = 0.45, color = Strokes.BLUES[2], core = Strokes.WHITE,
+			})
+		end
+	end)
+	wipe(ult.hits[1] - 0.02)
+
+	-- 4. Rentetan sabetan. Selama itu penyerang tinggal bayangan yang melintas.
+	local shade: Highlight? = nil
+	at(ult.hits[1], function()
+		if stage then
+			shade = Instance.new("Highlight");
+			(shade :: any).FillColor = Strokes.INK;
+			(shade :: any).FillTransparency = 0.08;
+			(shade :: any).OutlineColor = Strokes.BLUES[3];
+			(shade :: any).DepthMode = Enum.HighlightDepthMode.Occluded;
+			(shade :: any).Parent = ctx.character
+		end
+	end)
+	local first, last = ult.hits[1], ult.hits[#ult.hits]
+	for i, hit in ult.hits do
+		at(hit, function()
+			poses:Play(ult.shadowClips[i % 2 + 1])
+			Strokes.flurry(chest, if i == #ult.hits then 1.5 else 0.85 + 0.03 * i)
+			SwordFX.hit(ctx.target, chest, false, ctx.theme)
 			SwordFX.play(if i % 2 == 0 then "DaggerSlash1" else "DaggerSlash2", ctx.body)
 			ctx.targetPoses:Play(Config.Flinch)
-			shake(0.32)
+			shake(0.3)
 		end)
-		at(leapAt, function()
-			shadow.poses:Play(ult.leapClip)
-		end)
-		at(ult.hits[COUNT + 1] + 0.05, function()
-			smoke(shadow.root.Position, 5, 2, 0.4)
-			open[i] = false
-			shadow.show(1)
+	end
+	local random = Random.new(7)
+	for t = first, last, 0.055 do
+		at(t, function()
+			local out = random:NextUnitVector() * Vector3.new(1, 0.45, 1) * random:NextNumber(3, 9)
+			Strokes.draw({
+				kind = if random:NextNumber() < 0.5 then "LineA" else "ArcA", at = CFrame.new(chest + out) * CFrame.Angles(random:NextNumber(0, 6), random:NextNumber(0, 6), 0),
+				scale = random:NextNumber(0.2, 0.55), life = 0.4, color = Strokes.BLUES[random:NextInteger(1, 4)], core = Strokes.WHITE, sweep = 80,
+			})
 		end)
 	end
 
-	-- 4. Semua bayangan menghunjam bersamaan.
-	at(ult.hits[COUNT + 1], function()
-		for i = 1, COUNT do
-			local direction = around(i, 1) + Vector3.new(0, 0.7, 0)
-			cut(home * CFrame.lookAt(CHEST, CHEST + direction), 7, 0.35, 0.35)
+	-- 5. Hening, lalu satu garis pemutus.
+	at(ult.stillAt, function()
+		if shade then
+			shade:Destroy()
 		end
-		SwordFX.hit(ctx.target, home * CHEST, true, theme)
-		SwordFX.play("DaggerStab", ctx.body)
-		ctx.targetPoses:Play(Config.FlinchHeavy)
-		shake(0.6)
-	end)
-
-	-- 5. Hening. Yang asli sudah berdiri di belakangnya.
-	at(ult.behindAt, function()
-		poses:Play(ult.behindClip)
+		trails(false)
+		poses:Play(ult.finalClip)
 		ctx.targetPoses:Play(ult.chillClip)
-		smoke((home * CFrame.new(0, -1.6, -4)).Position, 7, 2.2, 0.6)
-		SwordFX.play("ShadowReveal", ctx.body)
+		SwordFX.play("ShadowHum", ctx.body)
 	end)
-	at(ult.impactTime - 0.07, function()
+	at(ult.impactTime - 0.1, function()
 		trails(true)
 		SwordFX.play("DaggerSwing1", root)
 	end)
 	at(ult.impactTime, function()
-		local center = home * CFrame.new(CHEST)
-		for _, tilt in { 48, -48 } do
-			cut(center * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(math.rad(tilt), 0, 0), 15, 1.1, 0.8)
+		local across = CFrame.new(chest) * home.Rotation * CFrame.Angles(0, math.pi / 2, 0)
+		for _, tilt in { 0.5, -0.5 } do
+			Strokes.draw({ kind = "LineB", at = across * CFrame.Angles(0, 0, tilt), scale = 3.2, width = 0.9, life = 0.9, color = Strokes.BLUES[1], core = Strokes.WHITE, linger = 0.35 })
 		end
+		Strokes.draw({ kind = "Star", at = across, scale = 2.2, life = 0.4, color = Strokes.BLUES[2], core = Strokes.WHITE })
+		Strokes.draw({ kind = "ArcB", at = CFrame.new(chest) * CFrame.Angles(math.pi / 2, 0, 0), scale = 1.9, life = 0.7, color = Strokes.BLUES[3], core = Strokes.WHITE, sweep = 140 })
 		SwordFX.play("DaggerStab", ctx.body)
-		SwordFX.burst(home * CHEST, theme.main, 70, 46, 0.4)
-		darken(0.25, { TintColor = Color3.new(1, 1, 1), Brightness = 0, Contrast = 0 })
-		if ctx.victim.Health > 0 then
+		if stage then
+			stage.impactFrame(0.09)
+		end
+		if ctx.victim.Health > 0 or stage then
 			ctx.targetPoses:Play(Config.FlinchHeavy)
 		end
 	end)
+	for i = 1, 4 do
+		at(ult.impactTime + 0.08 + i * 0.06, function()
+			Strokes.flurry(chest, 1.1 + i * 0.12)
+		end)
+	end
 
-	-- 6. Salto menjauh.
-	local FLIP = ult.impactTime + 0.18
-	at(FLIP, function()
+	-- 6. Dari belakang: belati diputar, lalu disandang.
+	wipe(ult.backAt)
+	at(ult.backAt, function()
 		trails(false)
-		poses:Play(ult.flipClip)
+		poses:Play(ult.endClip)
+		if stage then
+			stage.victim.show(1)
+		end
+	end)
+	at(ult.backAt + 0.35, function()
 		SwordFX.play("DaggerSpin", root)
 	end)
-	at(FLIP + 0.5, function()
-		smoke((home * CFrame.new(0, low + 0.4, ult.endDistance)).Position, 7, 2.4)
-	end)
-	at(FLIP + 0.9, function()
+	at(ult.backAt + 1.05, function()
 		SwordFX.play("DaggerEquip", root)
+		if handle then
+			Strokes.draw({ kind = "Ring", at = CFrame.new(handle.Position), scale = 0.28, life = 0.4, color = Strokes.WHITE, sweep = 90 })
+		end
 	end)
+	wipe(ult.length)
 
-	local FACING = CFrame.Angles(0, math.pi, 0)
+	-- Titik-titik bintang segi lima: tiap sabetan melintas dekat korban ke sisi seberang.
+	local function around(i: number): Vector3
+		local angle = math.rad(144 * i)
+		return Vector3.new(math.sin(angle) * RADIUS, if i % 2 == 0 then 1.2 else -0.1, math.cos(angle) * RADIUS)
+	end
+	local finish = Vector3.new(0, 0, ult.endDistance)
 	return {
 		attacker = function(t: number): CFrame
-			if t < ult.vanishAt then
+			if t < ult.farAt then
 				return CFrame.new(0, 0, start)
-			elseif t < ult.behindAt then
-				return HIDDEN
+			elseif t < first then
+				local far = if stage then FAR else start
+				local a = math.clamp((t - ult.rushAt) / (first - ult.rushAt), 0, 1)
+				return CFrame.new(0, 0, far + (3 - far) * a * a)
+			elseif t < ult.stillAt then
+				local i = #ult.hits
+				for n, hit in ult.hits do
+					if t < hit then
+						i = n - 1
+						break
+					end
+				end
+				local from, to = around(i - 1), around(i)
+				local a = math.clamp((t - ult.hits[i]) / 0.13, 0, 1)
+				local place = from:Lerp(to, a)
+				return CFrame.lookAt(place, place + (to - from) * Vector3.new(1, 0, 1))
 			end
-			local a = math.clamp((t - FLIP) / 0.5, 0, 1)
-			local behind = Vector3.new(0, 0, -2.5):Lerp(Vector3.new(0, 0, ult.endDistance), a)
-			return CFrame.new(behind + Vector3.new(0, math.sin(a * math.pi) * 3.6, 0)) * FACING
+			local a = math.clamp((t - ult.impactTime + 0.07) / 0.1, 0, 1)
+			return CFrame.new(Vector3.new(0, 0, start):Lerp(finish, a))
 		end,
 		update = function(t: number)
-			for i, shadow in shadows do
-				if t < ult.hits[COUNT + 1] + 0.3 then
-					shadow.root.CFrame = home * shadowAt(i, t)
+			if hero and t >= ult.tossAt and t < ult.catchAt then
+				if t < ult.skyAt or not stage then
+					local a = t - ult.tossAt
+					hero.set(home * CFrame.new(1, lift + 2.4 + a * 26, start - 1) * CFrame.Angles(a * 22, 0, 0))
+				elseif t < ult.handAt then
+					-- Berputar cepat, melambat di puncak, lalu berbalik jatuh.
+					local a = (t - ult.skyAt) / (ult.handAt - ult.skyAt)
+					local turn = 7 * (1 - (1 - a) ^ 2)
+					hero.set(home * CFrame.new(-1.6 * (1 - a) ^ 2, SKY + 3 * math.sin(a * 2.4) - 2, start) * CFrame.Angles(0.25, 0.5 + a * 0.9, turn) * CFrame.new(0, -1.3, 0))
+				elseif handle then
+					local a = (t - ult.handAt) / (ult.catchAt - ult.handAt)
+					hero.set((handle.CFrame + Vector3.new(0, 13 * (1 - a) ^ 1.2, 0)) * CFrame.Angles((1 - a) * -11, 0, 0))
 				end
-				shadow.watch(open[i] == true)
+			end
+			if grip and gripRest then
+				local a = math.clamp((t - ult.backAt - 0.3) / 0.75, 0, 1)
+				grip.C0 = gripRest * CFrame.Angles(-math.pi * 6 * (1 - (1 - a) ^ 2), 0, 0)
 			end
 		end,
 		camera = function(t: number): (CFrame?, number?)
-			local from, to, fov
-			if t < ult.vanishAt + 0.1 then
-				local a = t / ult.vanishAt
-				from, to, fov = Vector3.new(-1.9 + 0.4 * a, lift + 0.7, start - 4.3 + 0.3 * a), Vector3.new(0, lift + 0.6, start), 54 - 4 * a
-			elseif t < ult.hits[1] - 0.16 then
-				-- Berputar pelan di sekitar musuh yang kebingungan; mata menyala di belakangnya.
-				local a = (t - ult.vanishAt) / (ult.hits[1] - ult.vanishAt)
-				local angle = math.rad(116 + 44 * a) -- menjauhi sisi bom asap
-				from, to, fov = Vector3.new(math.sin(angle) * 6, 1.6, math.cos(angle) * 6), Vector3.new(0, 0.7, 0), 68
-			elseif t < leapAt - 0.05 then
-				local angle = math.rad(28 + 26 * (t - ult.hits[1]))
-				from, to, fov = Vector3.new(math.sin(angle) * 14, 6, math.cos(angle) * 14), Vector3.new(0, 0, 0), 56
-			elseif t < ult.behindAt - 0.02 then
-				from, to, fov = Vector3.new(2, 15, 9), Vector3.new(0, 0.5, 0), 52
-			elseif t < ult.impactTime + 0.05 then
-				-- Wajah musuh, dan sosok yang mengangkat belati di belakangnya.
-				local a = (t - ult.behindAt) / (ult.impactTime - ult.behindAt)
-				from, to, fov = Vector3.new(6 - 0.8 * a, 1.2, 3.7 - 0.5 * a), Vector3.new(0, 1, -1.3), 48 - 4 * a
-			elseif t < FLIP + 0.52 then
-				from, to, fov = Vector3.new(-13, 1.4, -1), Vector3.new(0, 1.4, -3), 62
+			local from, to, fov, roll = Vector3.zero, Vector3.zero, 60, 0
+			if not stage then
+				local angle = math.rad(40 + 30 * t)
+				from, to, fov = Vector3.new(math.sin(angle) * 14, 5, math.cos(angle) * 14), Vector3.zero, 60
+			elseif t < ult.skyAt then
+				local a = t / ult.skyAt
+				from, to, fov = Vector3.new(-2.6, low + 1.1, start - 5.4), Vector3.new(0.3, lift + 0.4 + 5 * a ^ 3, start), 62
+			elseif t < ult.handAt then
+				local a = (t - ult.skyAt) / (ult.handAt - ult.skyAt)
+				from, to, fov, roll = Vector3.new(3.4 - 1.4 * a, SKY - 2.6, start + 8.6 - 3.4 * a), Vector3.new(0, SKY - 0.6, start), 52, 10 - 22 * a
+			elseif t < ult.farAt then
+				local a = (t - ult.handAt) / (ult.farAt - ult.handAt)
+				from, to, fov, roll = Vector3.new(2.7 - 0.4 * a, lift + 3.1, start + 3), Vector3.new(0.5, lift + 2.6 - 1.4 * a, start - 1.6), 58, -7
+			elseif t < first - 0.02 then
+				local a = (t - ult.farAt) / (first - ult.farAt)
+				from, to, fov = Vector3.new(1.6, low + 1.5, 5.5 - 2 * a), Vector3.new(0, lift + 1.4, FAR), 50 + 14 * a ^ 3
+			elseif t < ult.stillAt then
+				-- Pindah sudut tiap beberapa sabetan sambil terus berputar.
+				local beat = math.floor((t - first) / 0.5)
+				local angle = math.rad(({ 28, 150, -70, 210 })[beat % 4 + 1] + 34 * (t - first))
+				local far = 10.5 - 1.2 * ((t - first) % 0.5)
+				from, to, fov, roll = Vector3.new(math.sin(angle) * far, if beat % 2 == 0 then low + 1.6 else 4.4, math.cos(angle) * far), Vector3.new(0, 0.4, 0), 70, if beat % 2 == 0 then 9 else -11
+			elseif t < ult.backAt then
+				local a = (t - ult.stillAt) / (ult.backAt - ult.stillAt)
+				from, to, fov, roll = Vector3.new(15.5 - 1.5 * a, low + 1.6, 1.5), Vector3.new(0, 1.2, 0), 60, -4
 			else
-				local a = math.clamp((t - FLIP - 0.52) / (ult.length - FLIP - 0.52), 0, 1)
-				from, to, fov = Vector3.new(3 - 0.8 * a, lift - 0.2, ult.endDistance + 6 - 0.4 * a), Vector3.new(0, lift + 0.1, ult.endDistance), 54 - 5 * a
+				local a = (t - ult.backAt) / (ult.length - ult.backAt)
+				from, to, fov = Vector3.new(1.2, lift - 0.5, ult.endDistance + 5 + 1.1 * a), Vector3.new(0.9, lift + 0.9, ult.endDistance), 58
 			end
-			return CFrame.lookAt(home * from, home * to), fov
+			return CFrame.lookAt(home * from, home * to) * CFrame.Angles(0, 0, math.rad(roll)), fov
 		end,
 		stop = function()
 			trails(false)
-			for _, shadow in shadows do
-				shadow.destroy()
-			end
-			if dark then
-				dark:Destroy()
+			hold(true)
+			if hero then
+				hero.destroy()
 			end
 		end,
 	}
