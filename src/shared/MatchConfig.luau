@@ -4,7 +4,7 @@
 -- State ("Waiting" | "Countdown" | "Prepare" | "Fight" | "Ended"), Time, Count, Winner.
 --
 -- Menambah map: bangun arenanya, isi center/spawnRadius/limit di sini, lalu jalankan ulang
--- studio/lobby.luau. Map tanpa `center` tampil sebagai gerbang tertutup.
+-- studio/lobby.luau (lalu studio/pulau.luau, karena lobby mengosongkan terrain). Map tanpa `center` tampil sebagai gerbang tertutup.
 
 export type Map = {
 	id: string,
@@ -12,12 +12,18 @@ export type Map = {
 	center: Vector3?, -- titik tengah lantai arena
 	spawnRadius: number?, -- jarak petarung dari tengah saat mulai
 	limit: number?, -- di luar jarak ini petarung dikembalikan ke dalam arena
+	veil: Color3?, -- warna tabir gerbang
+	glow: Color3?, -- warna cahaya gerbang dan rune lingkarannya
+	rain: boolean?, -- hujan turun di dalam gerbang
 }
 
 local MAPS: { Map } = {
 	-- Urutan gerbang: tengah (istana), kiri, kanan.
 	{ id = "Koloseum", name = "Koloseum", center = Vector3.new(0, 1, 0), spawnRadius = 46, limit = 72 },
-	{ id = "Map2", name = "Map Kedua" },
+	{
+		id = "PulauBadai", name = "Pulau Badai", center = Vector3.new(0, 16, -2400), spawnRadius = 44, limit = 135,
+		veil = Color3.fromRGB(10, 62, 92), glow = Color3.fromRGB(74, 196, 226), rain = true,
+	},
 	{ id = "Map3", name = "Map Ketiga" },
 }
 

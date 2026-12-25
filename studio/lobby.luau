@@ -1,5 +1,6 @@
 -- Dijalankan sekali di Studio (mode Edit), setelah build.luau: membangun lobby kerajaan, arena,
 -- pegunungan di sekelilingnya, dan pencahayaan sore. Aman dijalankan ulang; peta lama diganti.
+-- Seluruh terrain dikosongkan, jadi jalankan studio/pulau.luau lagi sesudahnya.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -406,6 +407,36 @@ local function mapBoard(parent: Instance, map: any, at: Vector3, width: number, 
 	end
 end
 
+-- Hujan yang turun di mulut gerbang dan memercik di ambangnya.
+local function gateRain(parent: Instance, at: Vector3, width: number, height: number)
+	local function emitter(name: string, y: number, face: Enum.NormalId): ParticleEmitter
+		local strip = box(parent, name, V(width - 1, 0.2, 1.6), at + V(0, y, 1), rgb(0, 0, 0), M.SmoothPlastic)
+		strip.Transparency = 1
+		strip.CanCollide, strip.CanQuery, strip.CanTouch, strip.CastShadow = false, false, false, false
+		local drops = Instance.new("ParticleEmitter")
+		drops.Color = ColorSequence.new(rgb(206, 236, 250))
+		drops.LightEmission = 0.5
+		drops.EmissionDirection = face
+		drops.Parent = strip
+		return drops
+	end
+	local rain = emitter("Hujan", height - 0.6, Enum.NormalId.Bottom)
+	rain.Orientation = Enum.ParticleOrientation.VelocityParallel
+	rain.Size = NumberSequence.new(0.5)
+	rain.Squash = NumberSequence.new(-2.4)
+	rain.Transparency = NumberSequence.new(0.35)
+	rain.Speed = NumberRange.new(34, 40)
+	rain.Lifetime = NumberRange.new((height - 1) / 38)
+	rain.Rate = 90
+	local splash = emitter("Percik", 0.3, Enum.NormalId.Top)
+	splash.Size = NumberSequence.new(0.22, 0)
+	splash.Speed = NumberRange.new(3, 7)
+	splash.SpreadAngle = Vector2.new(50, 50)
+	splash.Acceleration = V(0, -34, 0)
+	splash.Lifetime = NumberRange.new(0.25, 0.4)
+	splash.Rate = 60
+end
+
 -- Isi gerbang. `at` = tengah bawah lubang. Gerbang yang belum dibuka ditutup jeruji besi.
 local function mapVeil(parent: Instance, map: any, at: Vector3, width: number, height: number)
 	local middle = at + V(0, height / 2, 0)
@@ -419,12 +450,12 @@ local function mapVeil(parent: Instance, map: any, at: Vector3, width: number, h
 		end
 		return
 	end
-	local veil = box(parent, "Tabir", V(width, height, 0.6), middle, rgb(112, 8, 16), M.Neon)
+	local veil = box(parent, "Tabir", V(width, height, 0.6), middle, map.veil or rgb(112, 8, 16), M.Neon)
 	veil.Transparency = 0.35
-	light(veil, width * 2.4, 2.4, rgb(255, 70, 52))
+	light(veil, width * 2.4, 2.4, map.glow or rgb(255, 70, 52))
 	local swirl = Instance.new("ParticleEmitter")
 	swirl.Texture = "rbxasset://textures/particles/smoke_main.dds"
-	swirl.Color = ColorSequence.new(rgb(255, 120, 70), rgb(120, 8, 18))
+	swirl.Color = ColorSequence.new(map.glow or rgb(255, 120, 70), map.veil or rgb(120, 8, 18))
 	swirl.LightEmission = 0.8
 	swirl.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(0.5, 5), NumberSequenceKeypoint.new(1, 0) })
 	swirl.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.55), NumberSequenceKeypoint.new(1, 1) })
@@ -435,6 +466,9 @@ local function mapVeil(parent: Instance, map: any, at: Vector3, width: number, h
 	swirl.Rotation = NumberRange.new(0, 360)
 	swirl.EmissionDirection = Enum.NormalId.Back
 	swirl.Parent = veil
+	if map.rain then
+		gateRain(parent, at, width, height)
+	end
 end
 
 -- Lingkaran tempat pemain berkumpul; ukurannya sekaligus menjadi batas yang dibaca server.
@@ -448,7 +482,7 @@ local function mapCircle(parent: Instance, map: any, at: Vector3, radius: number
 	local k = radius / 13.8
 	local function glyph(width: number, length: number, turn: number, x: number, z: number)
 		local cf = CFrame.new(at + V(0, 0.22, 0)) * CFrame.Angles(0, turn, 0) * CFrame.new(x * k, 0, z * k)
-		local part = box(parent, "Rune", V(width * k, 0.12, length * k), cf, if map.center then EMBER else ASLEEP, if map.center then M.Neon else M.Slate)
+		local part = box(parent, "Rune", V(width * k, 0.12, length * k), cf, if map.center then map.glow or EMBER else ASLEEP, if map.center then M.Neon else M.Slate)
 		part.CanCollide = false
 		if map.center then
 			part:SetAttribute("Map", map.id)
