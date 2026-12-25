@@ -19,6 +19,12 @@
       },
       "ZombieServer": {
         "$path": "src/server/ZombieServer.server.luau"
+      },
+      "OffhandServer": {
+        "$path": "src/server/OffhandServer.server.luau"
+      },
+      "MatchServer": {
+        "$path": "src/server/MatchServer.server.luau"
       }
     },
     "StarterPlayer": {
@@ -28,6 +34,9 @@
         },
         "UltimateClient": {
           "$path": "src/client/UltimateClient.client.luau"
+        },
+        "LobbyClient": {
+          "$path": "src/client/LobbyClient.client.luau"
         }
       }
     }
