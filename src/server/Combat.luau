@@ -26,6 +26,12 @@ function Combat.canAct(model: Model): boolean
 		and not model:GetAttribute("Staggered")
 end
 
+-- Pemain hanya bisa saling melukai saat keduanya berada di ronde yang sama; lobby aman.
+function Combat.canDuel(a: Model, b: Model): boolean
+	local match = a:GetAttribute("InMatch")
+	return Config.DAMAGE_PLAYERS and match ~= nil and match == b:GetAttribute("InMatch")
+end
+
 function Combat.addCharge(player: Player, amount: number)
 	player:SetAttribute("UltCharge", math.min(100, (player:GetAttribute("UltCharge") or 0) + amount))
 end
@@ -130,7 +136,7 @@ function Combat.strike(attacker: Model, id: string, bonus: number?, sweep: { cfr
 		if info.npc and target:GetAttribute("Stealth") then
 			continue
 		end
-		if (info.npc and not targetPlayer) or (player and targetPlayer and not Config.DAMAGE_PLAYERS) then
+		if (info.npc and not targetPlayer) or (player and targetPlayer and not Combat.canDuel(attacker, target)) then
 			continue
 		end
 

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local folder = ReplicatedStorage:WaitForChild("DeadBattle")
 local Config = require(folder:WaitForChild("SwordConfig"))
+local Combat = require(script.Parent:WaitForChild("Combat"))
 local remote = folder:WaitForChild("UltimateRemote") :: RemoteEvent
 
 local function alive(model: Model?): (Humanoid?, BasePart?)
@@ -31,7 +32,7 @@ local function findTarget(character: Model, root: BasePart, range: number): Mode
 		if not model or not humanoid or model:GetAttribute("InFinisher") then
 			continue
 		end
-		if Players:GetPlayerFromCharacter(model) and (not Config.DAMAGE_PLAYERS or model:FindFirstChildOfClass("ForceField")) then
+		if Players:GetPlayerFromCharacter(model) and (not Combat.canDuel(character, model) or model:FindFirstChildOfClass("ForceField")) then
 			continue
 		end
 		local offset = part.Position - root.Position
