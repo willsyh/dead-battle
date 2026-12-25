@@ -29,6 +29,7 @@ local RIGHT: { [string]: any } = {
 	raise = { { 100, 12, 8 }, { 34 }, { -80, -81, -45 } },
 	stab = { { 85, 22, 32 }, { 28 }, { -85, -55, -39 } },
 	block = { { 53, 21, 25 }, { 59 }, { -45, 8, 4 } },
+	show = { { 62, -66, 0 }, { 92 }, { -20, 0, 0 } }, -- terangkat di samping kepala
 }
 local LEFT: { [string]: any } = {
 	guard = { { 67, -12, -51 }, { 66 }, { -86, 31, -45 } },
@@ -157,25 +158,51 @@ Dagger.Stealth = {
 -- (koreografi di ShadowScene).
 Dagger.Ultimate = {
 	range = 20,
-	slashDamage = 9,
-	finalDamage = 141,
-	length = 5,
-	impactTime = 3.42,
+	slashDamage = 6,
+	finalDamage = 135,
+	length = 7.5,
+	impactTime = 5.3,
 	startDistance = 7,
-	endDistance = -7.5,
-	endTurn = math.pi, -- mendarat menghadap musuh
-	shockwave = 0.5,
+	endDistance = -7.5, -- berakhir membelakangi musuh
+	shockwave = 1.2,
 	scene = "Shadow",
-	vanishAt = 0.56,
-	eyesAt = 0.92,
-	hits = { 1.64, 1.77, 1.9, 2.03, 2.16, 2.68 },
-	behindAt = 2.86,
+	stage = true, -- dipentaskan di panggung langit (Stage)
+	theme = { main = Color3.fromRGB(20, 120, 255), hot = Color3.fromRGB(226, 252, 255) },
+	tossAt = 0.34,
+	skyAt = 0.6,
+	handAt = 1.72,
+	catchAt = 1.96,
+	farAt = 2.42,
+	rushAt = 2.98,
+	hits = { 3.3, 3.45, 3.6, 3.75, 3.9, 4.05, 4.2, 4.35, 4.5, 4.65 },
+	stillAt = 4.82,
+	backAt = 6.02,
 
-	chargeClip = { length = 0.8, fullBody = true, keys = {
-		{ t = 0.14, ease = "Out", pose = pose("block", "block", -6, 0, LEFT_FOOT) },
-		{ t = 0.32, ease = "Linear", pose = {} },
-		{ t = 0.42, ease = "Out", pose = pose("open", "open", 10, 0) },
-		{ t = 0.52, ease = "In", pose = pose("cross", "cross", -34, 0, LEFT_FOOT, { 0, 0, 0, 0, 0, -0.9, 0 }) },
+	chargeClip = { length = 2.4, fullBody = true, keys = {
+		{ t = 0.2, ease = "Out", pose = pose("guard", "guard", -26, 10, LEFT_FOOT, { 0, 0, 0, 0, 0, -0.8, 0 }) },
+		{ t = 0.34, ease = "In", pose = pose("raise", "guard", 12, -10, nil, { 0, 0, 0, 0, 0, -0.05, 0 }) },
+		{ t = 2.3, ease = "Linear", pose = {} },
+	} },
+	catchClip = { length = 0.6, fullBody = true, keys = {
+		{ t = 0.07, ease = "Out", pose = pose("open", "guard", 2, -10, LEFT_FOOT) },
+		{ t = 0.24, ease = "Out", pose = pose("raise", "guard", 8, -6) },
+		{ t = 0.5, ease = "Linear", pose = {} },
+	} },
+	-- Diam dengan kuda-kuda rendah, lalu satu sayatan silang menembus musuh.
+	finalClip = { length = 1.3, fullBody = true, keys = {
+		{ t = 0.12, ease = "Out", pose = pose("open", "open", -30, 0, LEFT_FOOT, { 0, 0, 0, 0, 0, -1, 0 }) },
+		{ t = 0.41, ease = "Linear", pose = {} },
+		{ t = 0.49, ease = "In", pose = pose("cross", "cross", -34, 0, RIGHT_FOOT, { 0, 0, 0, 0, 0, -0.9, 0 }) },
+		{ t = 0.62, ease = "Out", pose = pose("wide", "wide", -30, 0) },
+		{ t = 1.2, ease = "Linear", pose = {} },
+	} },
+	-- Berdiri membelakangi; pergelangan kanan memutar belati (putarannya di ShadowScene).
+	endClip = { length = 1.6, fullBody = true, keys = {
+		{ t = 0.02, ease = "Linear", pose = pose("wide", "wide", -30, 0, LEFT_FOOT, { 0, 0, 0, 0, 0, -0.9, 0 }) },
+		{ t = 0.42, ease = "Out", pose = pose("show", "guard", 0, -10, nil, { 0, 0, 0, 0, 0, -0.05, 0 }) },
+		{ t = 1.05, ease = "Linear", pose = {} },
+		{ t = 1.2, ease = "Out", pose = pose("show", "guard", 4, -24) },
+		{ t = 1.55, ease = "Linear", pose = {} },
 	} },
 	waitClip = { length = 9, fullBody = true, keys = {
 		{ t = 0.02, ease = "Linear", pose = pose("guard", "guard", -20, -8, LEFT_FOOT, { 0, 0, 0, 0, 0, -0.9, 0 }) },
@@ -194,27 +221,6 @@ Dagger.Ultimate = {
 			{ t = 0.5, ease = "Linear", pose = {} },
 		} },
 	},
-	leapClip = { length = 0.7, fullBody = true, keys = {
-		{ t = 0.1, ease = "Out", pose = pose("raise", "raise", 16, 0, TUCK) },
-		{ t = 0.22, ease = "In", pose = pose("stab", "stab", -36, 0, LEFT_FOOT) },
-		{ t = 0.6, ease = "Linear", pose = {} },
-	} },
-	-- Di belakang musuh: terangkat pelan, lalu sayatan silang.
-	behindClip = { length = 0.76, fullBody = true, keys = {
-		{ t = 0.01, ease = "Linear", pose = pose("open", "open", 4, 0, LEFT_FOOT) },
-		{ t = 0.48, ease = "Out", pose = pose("open", "open", 18, 0, nil, { 0, 0, 0, 0, 0, 0.1, 0 }) },
-		{ t = 0.57, ease = "In", pose = pose("cross", "cross", -30, 0, nil, { 0, 0, 0, 0, 0, -0.6, -0.4 }) },
-		{ t = 0.7, ease = "Out", pose = pose("cross", "cross", -34, 0) },
-	} },
-	-- Salto ke belakang, mendarat rendah, lalu mengibas kedua belati.
-	flipClip = { length = 1.4, fullBody = true, keys = {
-		{ t = 0.12, ease = "Linear", pose = pose("guard", "guard", -30, 0, TUCK, { 80, 0, 0, 0, 0, 0.4, 0 }) },
-		{ t = 0.42, ease = "Linear", pose = pose("guard", "guard", -30, 0, TUCK, { 330, 0, 0, 0, 0, 0.3, 0 }) },
-		{ t = 0.52, ease = "Out", pose = pose("wide", "guard", -34, 0, LEFT_FOOT, { 360, 0, 0, 0, 0, -1.1, 0 }) },
-		{ t = 0.85, ease = "Linear", pose = {} },
-		{ t = 1, ease = "Out", pose = pose("wide", "wide", -4, 0, LEFT_FOOT, { 360, 0, 0, 0, 0, -0.45, 0 }) },
-		{ t = 1.35, ease = "Linear", pose = {} },
-	} },
 	-- Musuh menoleh ke sana kemari mencari penyerangnya.
 	waryClip = { length = 1.05, fullBody = true, keys = {
 		{ t = 0.2, ease = "Out", pose = {

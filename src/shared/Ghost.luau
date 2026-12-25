@@ -1,17 +1,18 @@
 --!strict
--- Tiruan karakter untuk finisher (bayangan, titan): hanya tampilan, digerakkan lewat PoseAnimator.
+-- Tiruan karakter untuk finisher (bayangan, titan, pemeran panggung): hanya tampilan, digerakkan lewat PoseAnimator.
 
 local Offhand = require(script.Parent.Offhand)
 local PoseAnimator = require(script.Parent.PoseAnimator)
 
 local Ghost = {}
 
-local REMOVE = { "LuaSourceContainer", "Highlight", "Light", "ParticleEmitter", "Sound", "Clothing", "ShirtGraphic", "Decal", "SurfaceAppearance", "ForceField", "BillboardGui" }
+local REMOVE = { "LuaSourceContainer", "Highlight", "Light", "ParticleEmitter", "Sound", "ForceField", "BillboardGui" }
+local LOOKS = { "Clothing", "ShirtGraphic", "Decal", "SurfaceAppearance" }
 
 export type Ghost = { model: Model, root: BasePart, head: BasePart, poses: any, show: (number) -> (), destroy: () -> () }
 
--- paint mewarnai tiap bagian. Tiruan muncul tak terlihat; show() mengatur transparansinya.
-function Ghost.create(character: Model, name: string, paint: (BasePart) -> ()): Ghost?
+-- paint mewarnai tiap bagian; tanpa paint, rupa aslinya dipertahankan. Tiruan muncul tak terlihat; show() mengatur transparansinya.
+function Ghost.create(character: Model, name: string, paint: ((BasePart) -> ())?): Ghost?
 	local archivable = character.Archivable
 	character.Archivable = true
 	local model = character:Clone()
@@ -21,9 +22,15 @@ function Ghost.create(character: Model, name: string, paint: (BasePart) -> ()): 
 	if not model or not root or not head then
 		return nil
 	end
-	local parts: { BasePart } = {}
+	local parts: { [BasePart | Decal]: number } = {}
 	for _, d in model:GetDescendants() do
 		for _, class in REMOVE do
+			if d:IsA(class) then
+				d:Destroy()
+				break
+			end
+		end
+		for _, class in if paint then LOOKS else {} do
 			if d:IsA(class) then
 				d:Destroy()
 				break
@@ -34,16 +41,22 @@ function Ghost.create(character: Model, name: string, paint: (BasePart) -> ()): 
 			d.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 			d.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 		elseif d:IsA("BasePart") then
-			d.CanCollide, d.CanQuery, d.CanTouch, d.CastShadow = false, false, false, false
-			if d:IsA("MeshPart") then
-				d.TextureID = ""
+			d.CanCollide, d.CanQuery, d.CanTouch = false, false, false
+			if paint then
+				d.CastShadow = false
+				if d:IsA("MeshPart") then
+					d.TextureID = ""
+				end
+				paint(d)
 			end
-			paint(d)
 			if d.Transparency < 1 then
-				table.insert(parts, d)
+				parts[d] = d.Transparency
 			end
 			d.Transparency = 1
-		elseif d:IsA("SpecialMesh") then
+		elseif d:IsA("Decal") and d.Parent then
+			parts[d] = d.Transparency
+			d.Transparency = 1
+		elseif paint and d:IsA("SpecialMesh") then
 			d.TextureId = ""
 		end
 	end
@@ -57,8 +70,9 @@ function Ghost.create(character: Model, name: string, paint: (BasePart) -> ()): 
 	return {
 		model = model, root = root, head = head, poses = PoseAnimator.get(model),
 		show = function(transparency: number)
-			for _, part in parts do
-				part.Transparency = transparency
+			for part, original in parts do
+				-- Bagian yang aslinya tembus pandang tetap tembus pandang.
+				part.Transparency = if paint then transparency else math.max(original, transparency)
 			end
 		end,
 		destroy = function()

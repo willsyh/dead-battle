@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Config = require(script.Parent.SwordConfig)
 local PoseAnimator = require(script.Parent.PoseAnimator)
 local CameraFX = require(script.Parent.CameraFX)
+local Stage = require(script.Parent.Stage)
 local SwordFX = require(script.Parent.SwordFX)
 
 -- Setiap senjata punya sutradara finisher sendiri (Ultimate.scene di konfigurasinya).
@@ -87,12 +88,13 @@ local function cameraAt(ult: any, t: number, attacker: Vector3): (CFrame, number
 	return CFrame.lookAt(Vector3.new(math.sin(angle) * 11, 2.4, math.cos(angle) * 11), Vector3.zero), 58
 end
 
-local function cinematic(theme: SwordFX.Theme): (() -> (), () -> ())
+local function cinematic(theme: SwordFX.Theme, staged: boolean): (() -> (), () -> ())
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Parent = Lighting
 	TweenService:Create(grade, TweenInfo.new(0.3), {
 		Saturation = -0.55, Contrast = 0.22, TintColor = Color3.new(1, 1, 1):Lerp(theme.main, 0.12),
 	}):Play()
+	grade.Enabled = not staged -- panggung mengatur warnanya sendiri
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "UltimateBars"
@@ -108,7 +110,7 @@ local function cinematic(theme: SwordFX.Theme): (() -> (), () -> ())
 		bar.Size = UDim2.fromScale(1, 0)
 		bar.Parent = gui
 		table.insert(bars, bar)
-		TweenService:Create(bar, TweenInfo.new(0.25), { Size = UDim2.fromScale(1, 0.11) }):Play()
+		TweenService:Create(bar, TweenInfo.new(0.25), { Size = UDim2.fromScale(1, if staged then 0.07 else 0.11) }):Play()
 	end
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 
@@ -131,20 +133,30 @@ end
 function UltimateScene.play(character: Model, target: Model, frame: CFrame, lift: number, weaponName: string)
 	local weapon = Config.Weapons[weaponName]
 	local ult = weapon.Ultimate
-	local theme = weapon.theme or { main = BLOOD, hot = HOT }
+	local own = ult.theme or weapon.theme
+	local theme = own or { main = BLOOD, hot = HOT }
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local body = target:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local victim = target:FindFirstChildOfClass("Humanoid")
 	if not root or not body or not victim then
 		return
 	end
+	local involved = character == Players.LocalPlayer.Character or target == Players.LocalPlayer.Character
+	local owner = character
+	local below = victim.HipHeight + body.Size.Y / 2
+	-- Pemain yang terlibat menonton tiruannya di panggung; penonton lain melihat badan yang asli.
+	local stage = if ult.stage and involved then Stage.create(character, target, frame, -below) else nil
+	if stage then
+		character, root = stage.attacker.model, stage.attacker.root
+		target, body = stage.victim.model, stage.victim.root
+		frame = stage.frame
+	end
 	local tool = character:FindFirstChild(weaponName)
 	local handle = tool and tool:FindFirstChild("Handle")
 	local trail = handle and handle:FindFirstChild("SlashTrail") :: Trail?
 	local poses = PoseAnimator.get(character)
 	local targetPoses = PoseAnimator.get(target)
-	local ground = frame * CFrame.new(0, -(victim.HipHeight + body.Size.Y / 2), 0)
-	local involved = character == Players.LocalPlayer.Character or target == Players.LocalPlayer.Character
+	local ground = frame * CFrame.new(0, -below, 0)
 	local stopAura = aura(character, handle, theme)
 	local base = frame * CFrame.new(0, lift, 0)
 
@@ -158,7 +170,7 @@ function UltimateScene.play(character: Model, target: Model, frame: CFrame, lift
 	local scene = SCENES[ult.scene].direct({
 		at = at, character = character, root = root, frame = frame, base = base, ground = ground,
 		target = target, body = body, victim = victim, trail = trail,
-		poses = poses, targetPoses = targetPoses, ult = ult, involved = involved, theme = theme,
+		poses = poses, targetPoses = targetPoses, ult = ult, involved = involved, theme = theme, stage = stage,
 	})
 	for _, dash in ult.dashes or {} do
 		at(dash.at, function()
@@ -190,13 +202,13 @@ function UltimateScene.play(character: Model, target: Model, frame: CFrame, lift
 	end
 	local impactCamera, finishCamera
 	if involved then
-		impactCamera, finishCamera = cinematic(theme)
+		impactCamera, finishCamera = cinematic(theme, stage ~= nil)
 	end
 	at(ult.impactTime, function()
-		SwordFX.hit(target, frame.Position, true, weapon.theme)
+		SwordFX.hit(target, frame.Position, true, own)
 		SwordFX.play("UltBoom", root)
 		SwordFX.play("UltGore", root)
-		SwordFX.shockwave(ground, ult.shockwave or 1, weapon.theme)
+		SwordFX.shockwave(ground, ult.shockwave or 1, own)
 		if impactCamera then
 			impactCamera()
 			CameraFX.shake(1)
@@ -219,11 +231,14 @@ function UltimateScene.play(character: Model, target: Model, frame: CFrame, lift
 	root.Anchored = true
 
 	-- Pose dihitung di PreSimulation, jadi posisi badan digerakkan tepat sebelum render.
-	local bindName = "Ultimate" .. character.Name .. tostring(started)
+	local bindName = "Ultimate" .. owner.Name .. tostring(started)
 	local function stop()
 		RunService:UnbindFromRenderStep(bindName)
 		stopAura()
 		scene.stop()
+		if stage then
+			stage.destroy()
+		end
 		if trail then
 			trail.Enabled = false
 		end
@@ -235,7 +250,7 @@ function UltimateScene.play(character: Model, target: Model, frame: CFrame, lift
 	end
 	RunService:BindToRenderStep(bindName, Enum.RenderPriority.Camera.Value + 5, function(dt: number)
 		local t = os.clock() - started
-		if t >= ult.length or not character:IsDescendantOf(workspace) then
+		if t >= ult.length or not owner:IsDescendantOf(workspace) then
 			stop()
 			return
 		end

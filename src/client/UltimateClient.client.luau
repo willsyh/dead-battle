@@ -93,9 +93,23 @@ local function refresh()
 	wasReady = ready
 end
 
--- Mesh zirah dimuat di awal supaya tidak kosong saat finisher pertama.
+-- Mesh zirah, goresan, dan langit panggung dimuat di awal supaya tidak kosong saat finisher pertama.
 task.spawn(function()
-	game:GetService("ContentProvider"):PreloadAsync(folder:WaitForChild("BerserkerArmor_Parts"):GetChildren())
+	for _, name in { "BerserkerArmor_Parts", "VfxParts" } do
+		game:GetService("ContentProvider"):PreloadAsync(folder:WaitForChild(name):GetChildren())
+	end
+	-- Gambar langit baru benar-benar dimuat saat Sky terpasang, jadi dipasang sebentar ketika pemain baru masuk.
+	local sky = folder.VfxParts:FindFirstChild("LangitLukisan")
+	local lighting = game:GetService("Lighting")
+	local usual = lighting:FindFirstChildOfClass("Sky")
+	if sky and usual then
+		local warm = sky:Clone()
+		usual.Parent = nil
+		warm.Parent = lighting
+		task.wait(1)
+		warm:Destroy()
+		usual.Parent = lighting
+	end
 end)
 
 local function request()
